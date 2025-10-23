@@ -1,84 +1,73 @@
-// ===== server.js =====
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
+import bcrypt from "bcrypt";
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config(); // Load environment variables
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// ====== Connect to MongoDB ======
+// ====== MongoDB Connection ======
 mongoose
   .connect(process.env.MONGODB_URI, {
     useNewUrlParser: true,
     useUnifiedTopology: true,
   })
-  .then(() => console.log("✅ Connected to MongoDB Atlas"))
-  .catch((err) => console.error("❌ MongoDB Connection Error:", err));
+  .then(() => console.log("✅ Connected to MongoDB"))
+  .catch((err) => console.error("❌ MongoDB connection failed:", err));
 
-// ====== Schema and Model ======
+// ====== User Schema ======
 const userSchema = new mongoose.Schema({
-  name: String,
+  username: String,
   email: String,
-  age: Number,
-  role: String,
+  password: String, // hashed password
 });
+const User = mongoose.model("User", userSchema, "mernuse");
 
-const User = mongoose.model("User", userSchema);
-
-// ====== CRUD Routes ======
-
-// 🟢 Create
-app.post("/users", async (req, res) => {
+// ====== POST /login ======
+app.post("/login", async (req, res) => {
   try {
-    const user = new User(req.body);
-    await user.save();
-    res.status(201).json(user);
+    const { email, password } = req.body;
+
+    if (!email || !password)
+      return res
+        .status(400)
+        .json({ status: "fail", message: "All fields required" });
+
+    const user = await User.findOne({ email });
+    if (!user)
+      return res
+        .status(401)
+        .json({ status: "fail", message: "Invalid credentials" });
+
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid)
+      return res
+        .status(401)
+        .json({ status: "fail", message: "Invalid credentials" });
+
+    res.json({ status: "success", message: "Login successful" });
   } catch (err) {
-    res.status(400).json({ message: err.message });
+    console.error(err);
+    res.status(500).json({ status: "error", message: "Server error" });
   }
 });
 
-// 🟡 Read (All)
-app.get("/users", async (req, res) => {
-  const users = await User.find();
-  res.json(users);
-});
-
-// 🟢 Read (Filtered)
-app.get("/users/filter", async (req, res) => {
-  const users = await User.find({ age: { $gt: 25 } });
-  res.json(users);
-});
-
-// 🟠 Update
-app.put("/users/:id", async (req, res) => {
+// ====== Optional: register test user ======
+app.post("/register", async (req, res) => {
   try {
-    const updated = await User.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-    });
-    res.json(updated);
+    const { username, email, password } = req.body;
+    const hashed = await bcrypt.hash(password, 10);
+    const newUser = new User({ username, email, password: hashed });
+    await newUser.save();
+    res.json({ message: "User registered successfully" });
   } catch (err) {
-    res.status(400).json({ message: err.message });
+    console.error(err);
+    res.status(500).json({ message: "Error creating user" });
   }
-});
-
-// 🔴 Delete
-app.delete("/users/:id", async (req, res) => {
-  try {
-    await User.findByIdAndDelete(req.params.id);
-    res.json({ message: "User deleted successfully" });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-// ====== Default Route ======
-app.get("/", (req, res) => {
-  res.send("Welcome to the MERN CRUD API!");
 });
 
 // ====== Start Server ======

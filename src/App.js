@@ -1,12 +1,13 @@
 
-import './App.css';
+
+import LoginPage from './Login.jsx';
 
 
 
    function App() {
   return (
     <div>
-     Hello Mongo db setup
+    <LoginPage/>
     </div>
   );
 }
